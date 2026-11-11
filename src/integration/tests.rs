@@ -5648,6 +5648,12 @@ fn install_and_uninstall_commandcode_preserve_unrelated_settings_and_hooks() {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0]["hooks"][0]["command"], "echo cmd");
     assert_eq!(settings["model"], "fast");
+    // Stop reports the same session once its transcript exists.
+    let stop_entries = settings["hooks"]["Stop"].as_array().unwrap();
+    assert_eq!(stop_entries.len(), 1);
+    assert!(stop_entries[0]["hooks"][0]["command"]
+        .as_str()
+        .is_some_and(|command| command.ends_with(" stop")));
 
     // Idempotent reinstall
     install_commandcode().unwrap();
@@ -5664,6 +5670,12 @@ fn install_and_uninstall_commandcode_preserve_unrelated_settings_and_hooks() {
     let remaining = settings["hooks"]["SessionStart"].as_array().unwrap();
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0]["hooks"][0]["command"], "echo cmd");
+    assert!(
+        settings["hooks"].get("Stop").is_none()
+            || settings["hooks"]["Stop"]
+                .as_array()
+                .is_some_and(Vec::is_empty)
+    );
 
     std::env::remove_var(COMMANDCODE_CONFIG_DIR_ENV_VAR);
     let _ = fs::remove_dir_all(base);
@@ -5712,36 +5724,48 @@ fn commandcode_session_hook_is_silent_and_reports_session_id() {
     permissions.set_mode(0o755);
     fs::set_permissions(&fake_herdr, permissions).unwrap();
 
-    let mut child = Command::new("sh")
-        .arg(&installed.hook_path)
-        .arg("session")
-        .env("HERDR_ENV", "1")
-        .env("HERDR_PANE_ID", "w1:p5")
-        .env("HERDR_SOCKET_PATH", "/tmp/herdr.sock")
-        .env("HERDR_BIN_PATH", &fake_herdr)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            br#"{"hook_event_name":"SessionStart","session_id":"cmd-sess-789","source":"resume"}"#,
-        )
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    assert!(output.stdout.is_empty());
-    assert!(output.stderr.is_empty());
+    let run_hook = |action: &str, payload: &str| {
+        let mut child = Command::new("sh")
+            .arg(&installed.hook_path)
+            .arg(action)
+            .env("HERDR_ENV", "1")
+            .env("HERDR_PANE_ID", "w1:p5")
+            .env("HERDR_SOCKET_PATH", "/tmp/herdr.sock")
+            .env("HERDR_BIN_PATH", &fake_herdr)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(payload.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.is_empty());
+        fs::read_to_string(&capture).unwrap()
+    };
 
-    let args = fs::read_to_string(capture).unwrap();
+    let args = run_hook(
+        "session",
+        r#"{"hook_event_name":"SessionStart","session_id":"cmd-sess-789","source":"resume"}"#,
+    );
     assert!(args.contains("report-agent-session w1:p5"));
     assert!(args.contains("--source herdr:command-code --agent command-code"));
     assert!(args.contains("--agent-session-id cmd-sess-789"));
     assert!(args.contains("--session-start-source resume"));
+
+    let args = run_hook(
+        "stop",
+        r#"{"hook_event_name":"Stop","session_id":"cmd-sess-789"}"#,
+    );
+    assert!(args.contains("--agent-session-id cmd-sess-789"));
+    assert!(!args.contains("--session-start-source"));
+
 
     std::env::remove_var(COMMANDCODE_CONFIG_DIR_ENV_VAR);
     let _ = fs::remove_dir_all(base);

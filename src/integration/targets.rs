@@ -1986,6 +1986,16 @@ pub(crate) fn install_commandcode() -> io::Result<CommandCodeInstallPaths> {
         COMMANDCODE_HOOK_TIMEOUT_SEC,
         None,
     )?;
+    // SessionStart announces a session before it has a transcript. Stop reports
+    // the same id once it is persisted, so restore can resume a real session.
+    remove_hook_commands(hooks, "Stop", &hook_path, Some("stop"))?;
+    ensure_command_hook(
+        hooks,
+        "Stop",
+        hook_command(&hook_path, Some("stop")),
+        COMMANDCODE_HOOK_TIMEOUT_SEC,
+        None,
+    )?;
 
     fs::write(&settings_path, serde_json::to_string_pretty(&settings)?)?;
 
@@ -2012,7 +2022,11 @@ pub(crate) fn uninstall_commandcode() -> io::Result<CommandCodeUninstallResult> 
                 "command-code settings",
                 "command-code settings hooks",
             ) {
-                if remove_hook_commands(hooks, "SessionStart", &hook_path, Some("session"))? {
+                let removed_start =
+                    remove_hook_commands(hooks, "SessionStart", &hook_path, Some("session"))?;
+                let removed_stop =
+                    remove_hook_commands(hooks, "Stop", &hook_path, Some("stop"))?;
+                if removed_start || removed_stop {
                     fs::write(&settings_path, serde_json::to_string_pretty(&settings)?)?;
                     updated_settings = true;
                 }

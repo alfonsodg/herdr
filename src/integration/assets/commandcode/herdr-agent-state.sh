@@ -3,12 +3,15 @@
 # managed by herdr; reinstalling or updating the integration overwrites this file.
 # add custom hooks beside this file instead of editing it.
 # HERDR_INTEGRATION_ID=command-code
-# HERDR_INTEGRATION_VERSION=1
+# HERDR_INTEGRATION_VERSION=2
 
 set -eu
 
 action="${1:-}"
-[ "$action" = "session" ] || exit 0
+case "$action" in
+    session|stop) ;;
+    *) exit 0 ;;
+esac
 
 [ "${HERDR_ENV:-}" = "1" ] || exit 0
 [ -n "${HERDR_PANE_ID:-}" ] || exit 0
@@ -21,19 +24,28 @@ else
 fi
 command -v python3 >/dev/null 2>&1 || exit 0
 
-# SessionStart stdout injects context into turn. Keep every path silent.
-python3 -c '
+# SessionStart stdout injects context into the turn, so every path stays silent.
+# SessionStart announces the id before a transcript exists, so the same id is
+# reported again on Stop, where the session is already persisted.
+HERDR_HOOK_ACTION="$action" python3 -c '
 import json
 import os
 import subprocess
 import sys
 import time
 
+EXPECTED_EVENT = {"session": "SessionStart", "stop": "Stop"}
+
 try:
+    action = os.environ.get("HERDR_HOOK_ACTION", "")
+    expected_event = EXPECTED_EVENT.get(action)
+    if expected_event is None:
+        raise ValueError("unsupported action")
+
     content = sys.stdin.read().strip()
     payload = json.loads(content) if content else {}
     event_name = payload.get("hook_event_name") or os.environ.get("COMMANDCODE_HOOK_EVENT")
-    if event_name and event_name != "SessionStart":
+    if event_name and event_name != expected_event:
         raise ValueError("event mismatch")
 
     session_id = payload.get("session_id") or os.environ.get("COMMANDCODE_SESSION_ID")
@@ -42,17 +54,17 @@ try:
     if any(ord(c) < 32 or ord(c) == 127 for c in session_id):
         raise ValueError("control char in session_id")
 
-    source_val = payload.get("source")
-    start_source = source_val if isinstance(source_val, str) and source_val in ("startup", "resume", "clear", "compact", "branch", "new", "fork") else None
-
     command = os.environ.get("HERDR_BIN_PATH") or "herdr"
     args = [
         command, "pane", "report-agent-session", os.environ["HERDR_PANE_ID"],
         "--source", "herdr:command-code", "--agent", "command-code",
         "--agent-session-id", session_id, "--seq", str(time.time_ns()),
     ]
-    if start_source:
-        args.extend(["--session-start-source", start_source])
+    if action == "session":
+        source_val = payload.get("source")
+        start_source = source_val if isinstance(source_val, str) and source_val in ("startup", "resume", "clear", "compact", "branch", "new", "fork") else None
+        if start_source:
+            args.extend(["--session-start-source", start_source])
 
     subprocess.run(
         args,

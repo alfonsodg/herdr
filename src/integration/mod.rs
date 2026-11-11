@@ -358,7 +358,7 @@ const COMMANDCODE_HOOK_ASSET: &str = if cfg!(windows) {
 } else {
     include_str!("assets/commandcode/herdr-agent-state.sh")
 };
-const COMMANDCODE_INTEGRATION_VERSION: u32 = 1;
+const COMMANDCODE_INTEGRATION_VERSION: u32 = 2;
 const COMMANDCODE_HOOK_TIMEOUT_SEC: u64 = 10;
 
 pub(crate) const INSTALL_WARNING_PREFIX: &str = "warning:";

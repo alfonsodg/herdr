@@ -603,30 +603,35 @@ fn commandcode_settings_hook_is_valid(hook_path: &Path) -> bool {
         return false;
     };
     let settings_path = dir.join("settings.json");
-    fs::read_to_string(settings_path)
+    let Some(settings) = fs::read_to_string(settings_path)
         .ok()
         .and_then(|content| serde_json::from_str::<serde_json::Value>(&content).ok())
-        .and_then(|settings| {
+    else {
+        return false;
+    };
+    [("SessionStart", "session"), ("Stop", "stop")]
+        .into_iter()
+        .all(|(event, action)| {
+            let command = super::command::hook_command(hook_path, Some(action));
             settings
-                .get("hooks")?
-                .get("SessionStart")?
-                .as_array()
-                .cloned()
-        })
-        .is_some_and(|entries| {
-            let command = super::command::hook_command(hook_path, Some("session"));
-            entries.iter().any(|entry| {
-                entry
-                    .get("hooks")
-                    .and_then(serde_json::Value::as_array)
-                    .is_some_and(|hooks| {
-                        hooks.iter().any(|h| {
-                            h.get("type").and_then(serde_json::Value::as_str) == Some("command")
-                                && h.get("command").and_then(serde_json::Value::as_str)
-                                    == Some(command.as_str())
-                        })
+                .get("hooks")
+                .and_then(|hooks| hooks.get(event))
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|entries| {
+                    entries.iter().any(|entry| {
+                        entry
+                            .get("hooks")
+                            .and_then(serde_json::Value::as_array)
+                            .is_some_and(|hooks| {
+                                hooks.iter().any(|h| {
+                                    h.get("type").and_then(serde_json::Value::as_str)
+                                        == Some("command")
+                                        && h.get("command").and_then(serde_json::Value::as_str)
+                                            == Some(command.as_str())
+                                })
+                            })
                     })
-            })
+                })
         })
 }
 
