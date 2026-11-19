@@ -369,7 +369,7 @@ Command Code フックをインストールします:
 herdr integration install command-code
 ```
 
-静かな `SessionStart` フックは、ネイティブ復元 (`command-code --resume <id>`) のためにセッション ID を報告します。Command Code の状態については、スクリーンマニフェスト検出が引き続き権威を持ちます。
+静かな `SessionStart` フックは、ネイティブ復元 (`command-code --continue`) のためにセッション ID を報告します。Command Code の状態については、スクリーンマニフェスト検出が引き続き権威を持ちます。
 
 Herdr は `~/.commandcode`（または `$COMMANDCODE_CONFIG_DIR` が設定されている場合はそちら）を使用します。設定ディレクトリはインストール前に存在している必要があります。インストールによって `hooks/herdr-agent-state.sh`（Windows では `hooks/herdr-agent-state.ps1`）が書き込まれ、`settings.json` の `"hooks"."SessionStart"` にフックが登録されます。アンインストールは `settings.json` から Herdr コマンドを削除し、フックスクリプトを削除します。
 

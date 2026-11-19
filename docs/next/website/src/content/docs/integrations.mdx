@@ -367,7 +367,7 @@ Install the Command Code hook:
 herdr integration install command-code
 ```
 
-The quiet `SessionStart` hook reports the session ID for native resume (`command-code --resume <id>`), and `Stop` reports the same ID once the session has a transcript, so restore never resumes an ID that was never persisted. Screen manifest detection remains authoritative for Command Code state.
+The quiet `SessionStart` hook reports the session ID for native resume (`command-code --continue`), and `Stop` reports the same ID once the session has a transcript, so restore never resumes an ID that was never persisted. Screen manifest detection remains authoritative for Command Code state.
 
 Herdr uses `~/.commandcode` (or `$COMMANDCODE_CONFIG_DIR` when set). The config directory must exist before installation. Install writes `hooks/herdr-agent-state.sh` (`hooks/herdr-agent-state.ps1` on Windows) and registers the hook under `"hooks"."SessionStart"` and `"hooks"."Stop"` in `settings.json`. Uninstall removes the Herdr commands from `settings.json` and deletes the hook script.
 

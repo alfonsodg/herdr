@@ -355,11 +355,10 @@ pub fn plan(source: &str, agent: &str, session_ref: &AgentSessionRef) -> Option<
             vec!["muse".into(), "resume".into(), session_ref.value.clone()]
         }
         ("herdr:command-code", "command-code", AgentSessionRefKind::Id) => {
-            vec![
-                "command-code".into(),
-                "--resume".into(),
-                session_ref.value.clone(),
-            ]
+            // Command Code's `--resume <id>` can't find its own sessions
+            // (`No session named ... found`), even for persisted transcripts.
+            // `--continue` restores the most recent conversation in the cwd.
+            vec!["command-code".into(), "--continue".into()]
         }
         ("herdr:kiro", "kiro" | "kiro-cli", AgentSessionRefKind::Id)
         | ("herdr:kiro-cli", "kiro-cli", AgentSessionRefKind::Id) => {
@@ -807,7 +806,7 @@ mod tests {
             )
             .unwrap()
             .argv,
-            vec!["command-code", "--resume", "cmd-session"]
+            vec!["command-code", "--continue"]
         );
         assert_eq!(
             plan(
