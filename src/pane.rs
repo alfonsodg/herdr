@@ -1134,6 +1134,13 @@ fn spawn_basic_detection_task(
             // The visible screen belongs to another job while the agent waits
             // in the background, so it says nothing about the agent's state.
             if (lifecycle_authority_active || agent_job.in_background()) && !process_exited {
+                debug!(
+                    pane = pane_id.raw(),
+                    lifecycle_authority_active,
+                    in_background = agent_job.in_background(),
+                    state = ?state,
+                    "detection skipped before screen read"
+                );
                 pending_idle.clear();
                 continue;
             }
@@ -1208,7 +1215,7 @@ fn spawn_basic_detection_task(
                 &mut acquisition_started_at,
                 &mut last_content_change_at,
             );
-            match decide_screen_detection_publish(
+            let publish_decision = decide_screen_detection_publish(
                 ScreenDetectionPublishInput {
                     screen_detection,
                     current_state: state,
@@ -1221,7 +1228,20 @@ fn spawn_basic_detection_task(
                     now,
                 },
                 &mut pending_idle,
-            ) {
+            );
+            debug!(
+                pane = pane_id.raw(),
+                state = ?state,
+                detected = ?screen_detection.state,
+                visible_idle = screen_detection.visible_idle,
+                visible_working = screen_detection.visible_working,
+                visible_blocker = screen_detection.visible_blocker,
+                content_changed,
+                pending_idle = pending_idle.active(),
+                decision = ?publish_decision,
+                "detection publish decision"
+            );
+            match publish_decision {
                 DetectionPublishDecision::NoPublish => {}
                 DetectionPublishDecision::Publish {
                     state: new_state,
